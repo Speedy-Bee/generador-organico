@@ -176,7 +176,7 @@ details{background:var(--card);border:1px solid var(--bd)}
 <section class="step s3">
  <h2><span>3</span>Estilo orgánico<svg><use href="#i-leaf"/></svg></h2>
  <div class="q">Tipo de pieza</div><div class="chips" id="ck"></div><div id="kmsg" style="font-size:13px;color:var(--mut);margin:4px 0"></div>
- <label id="cbL">Curvatura del perfil exterior (piezas redondas): <b id="cbv">1.2</b> mm<input id="cb" type="range" min="0" max="4" step="0.1" value="1.2"></label>
+ <label id="cbL">Curvatura de la banda de rodadura (0 = recta, recomendado con caucho): <b id="cbv">0</b> mm<input id="cb" type="range" min="0" max="4" step="0.1" value="0"></label>
  <label>Radios en las uniones: <b id="rfv">4</b> mm<input id="rf" type="range" min="0" max="12" step="0.5" value="4"></label>
  <label>Redondeo de esquinas: <b id="rov">0.8</b> mm<input id="ro" type="range" min="0" max="3" step="0.1" value="0.8"></label>
  <div class="q">Respetar la simetría de la pieza</div><div class="chips" id="cs"></div><div id="symmsg" style="font-size:13px;color:var(--mut);margin:4px 0"></div>
@@ -232,7 +232,7 @@ function applyKind(){const r=isRound();$('cbL').style.opacity=r?1:.45;
  if(!S.A){$('kmsg').textContent='';return;}
  if(S.kind==='round'&&!S.round){$('kmsg').textContent='La pieza no parece redonda alrededor del eje Z: se trabaja como placa.';return;}
  if(r){S.lighten=true;setChip('cl',0);S.hollow=0;setChip('ch',1);if(+$('rf').value<3){$('rf').value=3;$('rfv').textContent='3';}if(+$('ro').value<1.5){$('ro').value=1.5;$('rov').textContent='1.5';}
-  $('kmsg').textContent=`Pieza redonda (Ø${(2*S.round.R*S.h).toFixed(1)} mm, coincidencia al girarla ${Math.round(100*S.round.iou)} %). Se suavizan bordes y uniones, se curva el perfil exterior sin cambiar el diámetro y el alojamiento central se mantiene exacto. El disco entre el cubo y el aro se calará con huecos orgánicos redondeados, repetidos en giro para que la llanta quede balanceada (desactivalo en «Aligerar»).`;}
+  $('kmsg').textContent=`Pieza redonda (Ø${(2*S.round.R*S.h).toFixed(1)} mm, coincidencia al girarla ${Math.round(100*S.round.iou)} %). Se suavizan bordes y uniones, la banda de rodadura queda recta e intacta para el caucho y el alojamiento central se mantiene exacto. El disco entre el cubo y el aro se calará con huecos orgánicos redondeados, repetidos en giro para que la llanta quede balanceada (desactivalo en «Aligerar»).`;}
  else $('kmsg').textContent=(S.round&&S.round.auto)?'Se trabaja como placa aunque la pieza es redonda.':'Pieza tipo placa o soporte.';}
 chips('cv',[['res','Resultado'],['orig','Original']],v=>{showView(v)},'res');
 $('xon').onclick=()=>{S.extra.on=!S.extra.on;$('xon').textContent='Zona extra: '+(S.extra.on?'sí':'no');$('xon').classList.toggle('on',S.extra.on);labels();};
@@ -780,6 +780,7 @@ async function revolve(g,prot,rf,ro,crown){const{nx,ny,nz,N,h,o}=g,rd=S.round,cx
  for(const f of S.feats){if(!f.bore||!f.on)continue;let rmax=0;for(const n of f.nodes){const k=n%nz,j=((n/nz)|0)%ny,i=(n/(ny*nz))|0;const r=Math.hypot(o[0]+i*h-cx,o[1]+j*h-cy);if(r>rmax)rmax=r;}
   const za=o[2]+f.k0*h,zb=o[2]+f.k1*h,am=Math.ceil((rmax+1.5*h)/dr);
   for(let b=0;b<nzc;b++){const z=z0+b*dr;if(z<za-.5*h||z>zb+.5*h)continue;for(let a=0;a<=Math.min(am,nr);a++){sol[(nr+a)*H+b+pad]=1;sol[(nr-a)*H+b+pad]=1;}}}
+ const sol0=sol.slice();
  // radio exterior por altura y curvatura (sin cambiar el diámetro máximo)
  if(crown>0){const Ro=new Float32Array(H);let RM=0;for(let b=0;b<H;b++){let m=-1;for(let a=nr;a<W;a++)if(sol[a*H+b])m=a-nr;Ro[b]=m;if(m>RM)RM=m;}
   let ba=-1,bb=-1;for(let b=0;b<H;b++)if(Ro[b]>=.9*RM){if(ba<0)ba=b;bb=b;}const bc=(ba+bb)/2,hh=Math.max(1,(bb-ba)/2),cr=crown/dr;
@@ -792,6 +793,10 @@ async function revolve(g,prot,rf,ro,crown){const{nx,ny,nz,N,h,o}=g,rd=S.round,cx
  let P=sol;const Rf=rf/dr,Ro2=ro/dr;
  if(Rf>=1)P=ero(dil(P,Rf),Rf);
  if(Ro2>=1){let r=Ro2,ok=false;let v0=0;for(const x of P)v0+=x;for(let t=0;t<4&&r>=1;t++){const Q=dil(ero(P,r),r);let v1=0;for(const x of Q)v1+=x;if(1-v1/v0<.06){P=Q;ok=true;break;}r*=.6;}}
+ // la banda de rodadura (donde apoya el caucho) queda recta e intacta, salvo que se pida curvatura
+ if(!(crown>0)){const Ro=new Float32Array(H);let RM=0;for(let b=0;b<H;b++){let m=-1;for(let a=nr;a<W;a++)if(sol0[a*H+b])m=a-nr;Ro[b]=m;if(m>RM)RM=m;}
+  const band=Math.ceil(Math.max(2,2*ro+1)/dr);if(P===sol)P=P.slice();
+  for(let b=0;b<H;b++){if(Ro[b]<.9*RM)continue;for(let a=Math.max(0,Ro[b]-band);a<=Math.min(nr,Ro[b]+band);a++){P[(nr+a)*H+b]=sol0[(nr+a)*H+b];P[(nr-a)*H+b]=sol0[(nr-a)*H+b];}}}
  const dIn=edt3(notS(P),W,H,1),dOut=edt3(P,W,H,1),sd=new Float32Array(W*H);
  for(let i=0;i<W*H;i++)sd[i]=(P[i]?-(Math.sqrt(dIn[i])-.5):(Math.sqrt(dOut[i])-.5))*dr;
  boxBlur(sd,W,H,1,14);
@@ -836,7 +841,7 @@ function perforate(g,prot,P,W,H,nr,pad,dr,cx,cy,phi,w){const{nx,ny,nz,h,o}=g;
  const k=Math.min(1.2,sw*.45);const smax=(a,b)=>{const t=Math.max(0,Math.min(1,.5-.5*(b-a)/k));return b*(1-t)+a*t+k*t*(1-t);};
  for(let i=0;i<nx;i++){const x=o[0]+i*h-cx;for(let j=0;j<ny;j++){const y=o[1]+j*h-cy,r=Math.hypot(x,y);if(r<ri-3||r>ro+3)continue;const s=samp(x,y);if(s<-2*k)continue;
   for(let q=0;q<nz;q++){const id=(i*ny+j)*nz+q;if(prot[id])continue;phi[id]=smax(phi[id],s);}}}
- return{note:` Disco calado con ${N}×${sd.length} huecos orgánicos repetidos en giro (llanta balanceada); el aro, el cubo y el agujero central no se tocaron.`};}
+ return{note:` Disco calado con ${N}×${sd.length} huecos orgánicos repetidos en giro (llanta balanceada); la banda de rodadura, el cubo y el agujero central no se tocaron.`};}
 async function generate(){if(busy||!S.A)return;busy=true;$('go').disabled=true;$('dl').disabled=true;$('map').style.display='none';
  try{const g=S,{nx,ny,nz,N,h}=g;
   say('Protegiendo las fijaciones…');prog(.04);await tick();
