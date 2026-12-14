@@ -784,8 +784,8 @@ function stlBytes(){let m=S.res;const MAX_TRIS=maxTris();if(m.idx.length/3>MAX_T
   [nn[0]/l,nn[1]/l,nn[2]/l,...q[0],...q[1],...q[2]].forEach((v,i)=>dv.setFloat32(b+i*4,v,true));}
  return buf;}
 $('dl').onclick=async()=>{if(window.native){try{const r=await native.save('pieza_rediseñada.stl',stlBytes());if(!r.canceled)say('✔ Guardado en '+r.path,'ok');}catch(x){say('No se pudo guardar: '+x.message,'wr');}return;}
- const d=window.claude?await claude.use('downloads'):null;
- if(!d){say('La descarga no está disponible en esta vista. Abrí el artefacto en el navegador.','wr');return;}
+ const d=window.claude&&claude.use?await claude.use('downloads'):null;
+ if(!d){try{const bl=new Blob([stlBytes()],{type:'model/stl'}),u=URL.createObjectURL(bl),el=document.createElement('a');el.href=u;el.download='pieza_rediseñada.stl';document.body.appendChild(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);say('✔ Descarga iniciada','ok');}catch(x){say('No se pudo guardar: '+x.message,'wr');}return;}
  try{await d.save({filename:'pieza_rediseñada.stl',data:stlBytes()});}catch(x){if(x&&x.code!=='declined')say('No se pudo guardar: '+(x.message||x.code),'wr');}};
 glInit();
 </script>
