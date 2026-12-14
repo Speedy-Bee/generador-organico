@@ -776,6 +776,10 @@ async function revolve(g,prot,rf,ro,crown){const{nx,ny,nz,N,h,o}=g,rd=S.round,cx
  for(let a=0;a<=nr;a++){const r=a*dr,nt=Math.max(8,Math.min(48,Math.ceil(2*Math.PI*r/(h*1.2))));
   for(let b=0;b<nzc;b++){const z=z0+b*dr;let c=0;for(let q=0;q<nt;q++){const th=2*Math.PI*(q+.5)/nt;c+=sampPhi(g,cx+r*Math.cos(th),cy+r*Math.sin(th),z);}
    const v=c<0?1:0;sol[(nr+a)*H+b+pad]=v;sol[(nr-a)*H+b+pad]=v;}}
+ // el alojamiento central no se toca: se rellena en el perfil y después se recorta con la pieza original
+ for(const f of S.feats){if(!f.bore||!f.on)continue;let rmax=0;for(const n of f.nodes){const k=n%nz,j=((n/nz)|0)%ny,i=(n/(ny*nz))|0;const r=Math.hypot(o[0]+i*h-cx,o[1]+j*h-cy);if(r>rmax)rmax=r;}
+  const za=o[2]+f.k0*h,zb=o[2]+f.k1*h,am=Math.ceil((rmax+1.5*h)/dr);
+  for(let b=0;b<nzc;b++){const z=z0+b*dr;if(z<za-.5*h||z>zb+.5*h)continue;for(let a=0;a<=Math.min(am,nr);a++){sol[(nr+a)*H+b+pad]=1;sol[(nr-a)*H+b+pad]=1;}}}
  // radio exterior por altura y curvatura (sin cambiar el diámetro máximo)
  if(crown>0){const Ro=new Float32Array(H);let RM=0;for(let b=0;b<H;b++){let m=-1;for(let a=nr;a<W;a++)if(sol[a*H+b])m=a-nr;Ro[b]=m;if(m>RM)RM=m;}
   let ba=-1,bb=-1;for(let b=0;b<H;b++)if(Ro[b]>=.9*RM){if(ba<0)ba=b;bb=b;}const bc=(ba+bb)/2,hh=Math.max(1,(bb-ba)/2),cr=crown/dr;
@@ -798,13 +802,13 @@ async function revolve(g,prot,rf,ro,crown){const{nx,ny,nz,N,h,o}=g,rd=S.round,cx
  for(let i=0;i<nx;i++){const x=o[0]+i*h;for(let j=0;j<ny;j++){const y=o[1]+j*h,r=Math.hypot(x-cx,y-cy);for(let k=0;k<nz;k++){const id=(i*ny+j)*nz+k;
   let v=s2(r,o[2]+k*h);if(r>rd.R*h+1.5||i==0||j==0||k==0||i==nx-1||j==ny-1||k==nz-1)v=Math.max(v,h);v=v>B?B:v<-B?-B:v;
   if(prot[id]){v=Math.max(v,S.phi[id]);w[id]=0;}else w[id]=1;phi[id]=v;}}}
- return{phi,w,note:' Pieza redonda: se suavizaron bordes y uniones sobre el perfil y se mantuvo exacto el alojamiento central.'};}
+ return{phi,w,note:' Pieza redonda: se suavizaron bordes y uniones sobre el perfil; el alojamiento central quedó idéntico al original.'};}
 async function generate(){if(busy||!S.A)return;busy=true;$('go').disabled=true;$('dl').disabled=true;$('map').style.display='none';
  try{const g=S,{nx,ny,nz,N,h}=g;
   say('Protegiendo las fijaciones…');prog(.04);await tick();
   const seed=new Uint8Array(N);let ns=0;
   const ro0=+$('ro').value/h,seedB=new Uint8Array(N);let nb=0;
-  for(const f of S.feats)if(f.on){if(f.bore){const e=Math.ceil(ro0)+1;for(const n of f.nodes){const k=n%nz;if(k<f.k0+e||k>f.k1-e)continue;seedB[n]=1;nb++;}}else for(const n of f.nodes){seed[n]=1;ns++;}}
+  for(const f of S.feats)if(f.on){if(f.bore){for(const n of f.nodes){seedB[n]=1;nb++;}}else for(const n of f.nodes){seed[n]=1;ns++;}}
   if(S.extra.on){const e=extraMM(),r=e.r/h,ci=(e.c[0]-g.o[0])/h,cj=(e.c[1]-g.o[1])/h,ck=(e.c[2]-g.o[2])/h;
    for(let i=Math.max(0,Math.floor(ci-r));i<=Math.min(nx-1,Math.ceil(ci+r));i++)for(let j=Math.max(0,Math.floor(cj-r));j<=Math.min(ny-1,Math.ceil(cj+r));j++)for(let k=Math.max(0,Math.floor(ck-r));k<=Math.min(nz-1,Math.ceil(ck+r));k++)
     if(Math.hypot(i-ci,j-cj,k-ck)<=r){seed[(i*ny+j)*nz+k]=1;ns++;}}
