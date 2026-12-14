@@ -1,0 +1,4 @@
+{"appId":"ar.redmaker.generador","productName":"Generador Organico","directories":{"app":"app","output":"out"},
+ "win":{"target":["zip"],"signAndEditExecutable":false},
+ "nsis":{"oneClick":false,"allowToChangeInstallationDirectory":true,"perMachine":false,"createDesktopShortcut":true},
+ "electronVersion":"33.4.11"}
