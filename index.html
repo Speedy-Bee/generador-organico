@@ -175,6 +175,8 @@ details{background:var(--card);border:1px solid var(--bd)}
 
 <section class="step s3">
  <h2><span>3</span>Estilo orgánico<svg><use href="#i-leaf"/></svg></h2>
+ <div class="q">Tipo de pieza</div><div class="chips" id="ck"></div><div id="kmsg" style="font-size:13px;color:var(--mut);margin:4px 0"></div>
+ <label id="cbL">Curvatura del perfil exterior (piezas redondas): <b id="cbv">1.2</b> mm<input id="cb" type="range" min="0" max="4" step="0.1" value="1.2"></label>
  <label>Radios en las uniones: <b id="rfv">4</b> mm<input id="rf" type="range" min="0" max="12" step="0.5" value="4"></label>
  <label>Redondeo de esquinas: <b id="rov">0.8</b> mm<input id="ro" type="range" min="0" max="3" step="0.1" value="0.8"></label>
  <div class="q">Respetar la simetría de la pieza</div><div class="chips" id="cs"></div><div id="symmsg" style="font-size:13px;color:var(--mut);margin:4px 0"></div>
@@ -208,14 +210,14 @@ details{background:var(--card);border:1px solid var(--bd)}
 const $=id=>document.getElementById(id);
 const LN=[[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]];
 const KK=67108864,tick=()=>new Promise(r=>setTimeout(r,0));
-let S={feats:[],q:'normal',lighten:true,extra:{on:false}},busy=false,orig=null,rawT=null;
+let S={feats:[],q:'normal',lighten:true,extra:{on:false},kind:'auto'},busy=false,orig=null,rawT=null;
 function say(t,c){const m=$('msg');m.textContent=t;m.className=c||'';}
 function prog(p){$('pbi').style.width=(p*100)+'%';}
 
 /* ================= interfaz ================= */
 function chips(id,opts,cb,init){const b=$(id);b.innerHTML='';opts.forEach(([v,l])=>{const x=document.createElement('button');x.className='chip';x.textContent=l;
  x.onclick=()=>{[...b.children].forEach(c=>c.classList.remove('on'));x.classList.add('on');cb(v)};if(v==init)x.classList.add('on');b.appendChild(x);});}
-['pp','rf','ro','vf','mg','cz','sw','ts','xx','xy','xz','xr'].forEach(id=>{$(id).oninput=()=>{$(id+'v')&&($(id+'v').textContent=$(id).value);if(id[0]=='x'||id=='pp')labels();};
+['pp','rf','ro','vf','mg','cz','sw','ts','cb','xx','xy','xz','xr'].forEach(id=>{$(id).oninput=()=>{$(id+'v')&&($(id+'v').textContent=$(id).value);if(id[0]=='x'||id=='pp')labels();};
  const alt={xx:'xxv',xy:'xyv',xz:'xzv',xr:'xrv'}[id];if(alt)$(id).oninput=()=>{$(alt).textContent=$(id).value;labels();};});
 chips('cq',[['fast','Rápido'],['normal','Normal'],['fine','Fino']],v=>{S.q=v;if(S.P)analyzeMesh();},'normal');
 chips('cs',[[1,'Sí, simétrico'],[0,'No']],v=>{S.symOn=v},1);
@@ -223,6 +225,15 @@ chips('ch',[[1,'Sí, vaciar'],[0,'No']],v=>{S.hollow=v},1);
 chips('ct',[[1,'Para Tinkercad (≤ 300.000 triángulos)'],[0,'Más detalle (hasta 25 MB)']],v=>{S.tk=v;$('ctm').textContent=v?'La malla se simplifica a unos 290.000 triángulos, el máximo que acepta Tinkercad.':'La malla se simplifica solo si el archivo pasa de 25 MB. Tinkercad puede rechazarla por tener más de 300.000 triángulos.';},1);
 $('ctm').textContent='La malla se simplifica a unos 290.000 triángulos, el máximo que acepta Tinkercad.';
 chips('cl',[[1,'Sí, aligerar'],[0,'No']],v=>{S.lighten=!!v},1);
+function setChip(id,i){[...$(id).children].forEach((c,k)=>c.classList.toggle('on',k===i));}
+chips('ck',[['auto','Automático'],['plate','Placa / soporte'],['round','Redonda (llanta, polea, rueda)']],v=>{S.kind=v;applyKind();},'auto');
+function isRound(){return S.round&&(S.kind==='round'||(S.kind!=='plate'&&S.round.auto));}
+function applyKind(){const r=isRound();$('cbL').style.opacity=r?1:.45;
+ if(!S.A){$('kmsg').textContent='';return;}
+ if(S.kind==='round'&&!S.round){$('kmsg').textContent='La pieza no parece redonda alrededor del eje Z: se trabaja como placa.';return;}
+ if(r){S.lighten=false;setChip('cl',1);S.hollow=0;setChip('ch',1);if(+$('rf').value<3){$('rf').value=3;$('rfv').textContent='3';}if(+$('ro').value<1.5){$('ro').value=1.5;$('rov').textContent='1.5';}
+  $('kmsg').textContent=`Pieza redonda (Ø${(2*S.round.R*S.h).toFixed(1)} mm, coincidencia al girarla ${Math.round(100*S.round.iou)} %). Se suavizan bordes y uniones, se curva el perfil exterior sin cambiar el diámetro y el alojamiento central se mantiene exacto. Sin calados salvo que actives «Aligerar».`;}
+ else $('kmsg').textContent=(S.round&&S.round.auto)?'Se trabaja como placa aunque la pieza es redonda.':'Pieza tipo placa o soporte.';}
 chips('cv',[['res','Resultado'],['orig','Original']],v=>{showView(v)},'res');
 $('xon').onclick=()=>{S.extra.on=!S.extra.on;$('xon').textContent='Zona extra: '+(S.extra.on?'sí':'no');$('xon').classList.toggle('on',S.extra.on);labels();};
 
@@ -558,7 +569,7 @@ function showRaw(P,F,bad){const T=F.length/3,pos=new Float32Array(T*9),nor=new F
  $('ph').style.display='none';setScene([GL.items.orig,GL.items.bad],P);}
 function pickH(P,q){const mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];for(let i=0;i<P.length;i++){const d=i%3;if(P[i]<mn[d])mn[d]=P[i];if(P[i]>mx[d])mx[d]=P[i];}
  const e=mx.map((v,d)=>v-mn[d]);let h=Math.cbrt(e[0]*e[1]*e[2]/QN[q]);for(let it=0;it<3;it++)h=Math.cbrt((e[0]+8*h)*(e[1]+8*h)*(e[2]+8*h)/QN[q]);return{h,mn,mx};}
-function loadSoup(T){rawT=T;const w=weldMesh(T),a=analyze(w.P,w.F);S={feats:[],q:S.q,lighten:S.lighten,extra:S.extra,symOn:S.symOn,hollow:S.hollow,tk:S.tk};
+function loadSoup(T){rawT=T;const w=weldMesh(T),a=analyze(w.P,w.F);S={feats:[],q:S.q,lighten:S.lighten,extra:S.extra,symOn:S.symOn,hollow:S.hollow,tk:S.tk,kind:S.kind||'auto'};
  $('go').disabled=true;$('dl').disabled=true;$('stats').textContent='';$('rep').disabled=false;
  S.P0=w.P;S.F0=w.F;orig={vol:Math.abs(meshVolume(w.P,w.F))};
  const sick=a.open||a.non||a.flip;
@@ -577,7 +588,10 @@ async function analyzeMesh(){if(busy)return;busy=true;$('go').disabled=true;
    x.onclick=()=>{f.on=!f.on;x.classList.toggle('on',f.on);x.classList.toggle('off',!f.on);labels();};b.appendChild(x);});
   prog(1);const pl=plateInfo(S.A,new Uint8Array(S.N),g);let extra='';
   if(pl.ok&&pl.tp<4)extra=` El espesor de la placa son solo ${pl.tp} celdas: elegí detalle «Fino» para más precisión.`;
-  S.plate=pl.ok?{tp:pl.tp*h}:null;S.sym=symDetect(g);
+  S.plate=pl.ok?{tp:pl.tp*h}:null;S.sym=symDetect(g);S.round=roundDetect(g);
+  if(S.round&&(S.round.auto||S.kind==='round')){const bo=boreDetect(g,S.round);if(bo&&!S.feats.some(f=>f.axis==2&&Math.hypot(f.cn[0]-bo.cn[0],f.cn[1]-bo.cn[1])<3)){S.feats.unshift(bo);
+   const x=document.createElement('button');x.className='chip on';x.textContent=`Eje central · Ø${(bo.r*2).toFixed(1)} mm`;x.onclick=()=>{bo.on=!bo.on;x.classList.toggle('on',bo.on);x.classList.toggle('off',!bo.on);labels();};b.prepend(x);}}
+  applyKind();
   $('symmsg').textContent=S.sym.length?`Se detectó simetría respecto del plano ${S.sym.map(m=>'XY'[m.a]).join(' y ')} (coincidencia ${Math.round(100*Math.min(...S.sym.map(m=>m.iou)))} %). Todo lo que se quite o agregue se hará simétrico.`:'La pieza no es simétrica: se trabaja sin simetría.';
   say(`Pieza lista · celda de ${h.toFixed(2)} mm · ${S.feats.length} fijaciones detectadas${pl.ok?` · placa de ≈${(pl.tp*h).toFixed(1)} mm`:''}.${extra} Revisá los números y generá el diseño.`,'ok');
   $('fh').textContent=S.feats.length?'Se detectaron solas. Tocá un número para incluirlo o quitarlo; se marcan en azul sobre la pieza.':'No se detectaron agujeros. Podés agregar una zona extra más abajo.';
@@ -605,6 +619,24 @@ function makeExample(){const h=.45,o=[-66,-52,-4],nx=Math.ceil(132/h)+1,ny=Math.
 
 /* ================= generar ================= */
 /* ===== simetría ===== */
+function roundDetect(g){const{nx,ny,nz,A}=g;let n=0,ci=0,cj=0;
+ for(let i=0;i<nx;i++)for(let j=0;j<ny;j++)for(let k=0;k<nz;k++)if(A[(i*ny+j)*nz+k]){n++;ci+=i;cj+=j;}
+ if(!n)return null;ci/=n;cj/=n;let iou=1;
+ for(const th of[Math.PI/4,Math.PI/2,3*Math.PI/4,Math.PI/6]){const c=Math.cos(th),s=Math.sin(th);let hit=0,tot=0;
+  for(let i=0;i<nx;i+=2)for(let j=0;j<ny;j+=2){const x=i-ci,y=j-cj,ii=Math.round(ci+c*x-s*y),jj=Math.round(cj+s*x+c*y);
+   for(let k=0;k<nz;k+=2){if(!A[(i*ny+j)*nz+k])continue;tot++;if(ii>=0&&jj>=0&&ii<nx&&jj<ny&&A[(ii*ny+jj)*nz+k])hit++;}}
+  iou=Math.min(iou,tot?hit/tot:0);}
+ const Ro=new Float32Array(nz);let R=0;
+ for(let k=0;k<nz;k++){let m=0;for(let i=0;i<nx;i++)for(let j=0;j<ny;j++)if(A[(i*ny+j)*nz+k]){const r=Math.hypot(i-ci,j-cj);if(r>m)m=r;}Ro[k]=m;if(m>R)R=m;}
+ return{ci,cj,iou,Ro,R,auto:iou>=.86};}
+function boreDetect(g,rd){const{nx,ny,nz,A,h}=g,ic=Math.round(rd.ci),jc=Math.round(rd.cj),nodes=[];let k0=-1,k1=-1,area=0,sl=0;
+ const lim=Math.max(3,.35*rd.R),vis=new Uint8Array(nx*ny),st=[];
+ for(let k=0;k<nz;k++){if(A[(ic*ny+jc)*nz+k])continue;vis.fill(0);st.length=0;st.push(ic*ny+jc);vis[ic*ny+jc]=1;const cells=[];let ok=true;
+  while(st.length){const c=st.pop();cells.push(c);const i=(c/ny)|0,j=c-i*ny;if(Math.hypot(i-rd.ci,j-rd.cj)>lim||i==0||j==0||i==nx-1||j==ny-1){ok=false;break;}
+   for(const[di,dj]of[[1,0],[-1,0],[0,1],[0,-1]]){const a=i+di,b=j+dj,c2=a*ny+b;if(vis[c2]||A[(a*ny+b)*nz+k])continue;vis[c2]=1;st.push(c2);}}
+  if(!ok)continue;if(k0<0)k0=k;k1=k;area+=cells.length;sl++;for(const c of cells)nodes.push(c*nz+k);}
+ if(sl<3)return null;const r=Math.sqrt(area/sl/Math.PI)*h;
+ return{axis:2,nodes:Int32Array.from(nodes),cn:[rd.ci,rd.cj,(k0+k1)/2],r,depth:sl*h,on:true,bore:true,k0,k1};}
 function symDetect(g){const{nx,ny,nz,N,A}=g,out=[];
  for(let a=0;a<2;a++){const n=a?ny:nx;let sum=0,cnt=0;
   for(let i=0;i<nx;i++)for(let j=0;j<ny;j++){const b=(i*ny+j)*nz;let c=0;for(let k=0;k<nz;k++)c+=A[b+k];if(c){sum+=(a?j:i)*c;cnt+=c;}}
@@ -731,11 +763,48 @@ async function organicCut(o){
  if(hollow){boxBlur(gcA,nx,ny,nz,2);for(let i=0;i<N;i++){if(gcA[i]>phi[i]&&gcA[i]>-2.9*h){phi[i]=gcA[i];if(gcA[i]>-2*h)w[i]=1;}}}
  return{ok:true,note:` Estructura orgánica: ${nrem} grupos de celdas quitados (${ns} semillas), ${Math.round(100*rmv/Math.max(1,tot))} % del material fino aligerado${hollow?'; los macizos se vaciaron dejando una pared de '+ts+' mm':''}.`};}
 
+/* ===== piezas redondas: se trabaja el perfil (r,z) y se revoluciona ===== */
+function sampPhi(g,x,y,z){const{nx,ny,nz,h,o}=g;let fx=(x-o[0])/h,fy=(y-o[1])/h,fz=(z-o[2])/h;
+ if(fx<0||fy<0||fz<0||fx>nx-1.001||fy>ny-1.001||fz>nz-1.001)return S.Bd*h;
+ const i=fx|0,j=fy|0,k=fz|0,u=fx-i,v=fy-j,t=fz-k,P=S.phi,id=(i*ny+j)*nz+k,sj=nz,si=ny*nz;
+ const c00=P[id]*(1-t)+P[id+1]*t,c01=P[id+sj]*(1-t)+P[id+sj+1]*t,c10=P[id+si]*(1-t)+P[id+si+1]*t,c11=P[id+si+sj]*(1-t)+P[id+si+sj+1]*t;
+ return(c00*(1-v)+c01*v)*(1-u)+(c10*(1-v)+c11*v)*u;}
+async function revolve(g,prot,rf,ro,crown){const{nx,ny,nz,N,h,o}=g,rd=S.round,cx=o[0]+rd.ci*h,cy=o[1]+rd.cj*h,dr=h/6;
+ const Rm=rd.R*h+Math.max(rf,ro)*2+4,pad=Math.ceil((Math.max(rf,ro)+2)/dr),nr=Math.ceil(Rm/dr),W=2*nr+1,z0=o[2],nzc=Math.ceil((nz-1)*h/dr)+1,H=nzc+2*pad;
+ say('Leyendo el perfil de la pieza redonda…');await tick();
+ const sol=new Uint8Array(W*H);
+ for(let a=0;a<=nr;a++){const r=a*dr,nt=Math.max(8,Math.min(48,Math.ceil(2*Math.PI*r/(h*1.2))));
+  for(let b=0;b<nzc;b++){const z=z0+b*dr;let c=0;for(let q=0;q<nt;q++){const th=2*Math.PI*(q+.5)/nt;c+=sampPhi(g,cx+r*Math.cos(th),cy+r*Math.sin(th),z);}
+   const v=c<0?1:0;sol[(nr+a)*H+b+pad]=v;sol[(nr-a)*H+b+pad]=v;}}
+ // radio exterior por altura y curvatura (sin cambiar el diámetro máximo)
+ if(crown>0){const Ro=new Float32Array(H);let RM=0;for(let b=0;b<H;b++){let m=-1;for(let a=nr;a<W;a++)if(sol[a*H+b])m=a-nr;Ro[b]=m;if(m>RM)RM=m;}
+  let ba=-1,bb=-1;for(let b=0;b<H;b++)if(Ro[b]>=.9*RM){if(ba<0)ba=b;bb=b;}const bc=(ba+bb)/2,hh=Math.max(1,(bb-ba)/2),cr=crown/dr;
+  let sb=0,sr=0,sbb=0,sbr=0,nn=0;for(let b=ba;b<=bb;b++){sb+=b;sr+=Ro[b];sbb+=b*b;sbr+=b*Ro[b];nn++;}const sl=nn>1?(nn*sbr-sb*sr)/(nn*sbb-sb*sb||1):0,ic=(sr-sl*sb)/nn;
+  for(let b=ba;b<=bb;b++){const t=(b-bc)/hh,cut=Math.min(Ro[b],ic+sl*b)-cr*t*t;for(let a=0;a<=nr;a++)if(a>cut+.5&&a>Ro[b]-cr-1){sol[(nr+a)*H+b]=0;sol[(nr-a)*H+b]=0;}}}
+ say('Redondeando bordes y uniones…');await tick();
+ const notS=x=>{const o2=new Uint8Array(x.length);for(let i=0;i<x.length;i++)o2[i]=x[i]?0:1;return o2;};
+ const dil=(x,R)=>{const d=edt3(x,W,H,1),o2=new Uint8Array(x.length),r2=R*R;for(let i=0;i<x.length;i++)o2[i]=d[i]<=r2?1:0;return o2;};
+ const ero=(x,R)=>notS(dil(notS(x),R));
+ let P=sol;const Rf=rf/dr,Ro2=ro/dr;
+ if(Rf>=1)P=ero(dil(P,Rf),Rf);
+ if(Ro2>=1){let r=Ro2,ok=false;let v0=0;for(const x of P)v0+=x;for(let t=0;t<4&&r>=1;t++){const Q=dil(ero(P,r),r);let v1=0;for(const x of Q)v1+=x;if(1-v1/v0<.06){P=Q;ok=true;break;}r*=.6;}}
+ const dIn=edt3(notS(P),W,H,1),dOut=edt3(P,W,H,1),sd=new Float32Array(W*H);
+ for(let i=0;i<W*H;i++)sd[i]=(P[i]?-(Math.sqrt(dIn[i])-.5):(Math.sqrt(dOut[i])-.5))*dr;
+ boxBlur(sd,W,H,1,14);
+ const s2=(r,z)=>{let fa=nr+r/dr,fb=(z-z0)/dr+pad;if(fa>W-2)return 5*h;if(fb<0||fb>H-2)return 5*h;const a=fa|0,b=fb|0,u=fa-a,v=fb-b;
+  return(sd[a*H+b]*(1-v)+sd[a*H+b+1]*v)*(1-u)+(sd[(a+1)*H+b]*(1-v)+sd[(a+1)*H+b+1]*v)*u;};
+ say('Construyendo la pieza suavizada…');await tick();
+ const phi=new Float32Array(N),w=new Float32Array(N),B=Math.max(S.Bd,2*h);
+ for(let i=0;i<nx;i++){const x=o[0]+i*h;for(let j=0;j<ny;j++){const y=o[1]+j*h,r=Math.hypot(x-cx,y-cy);for(let k=0;k<nz;k++){const id=(i*ny+j)*nz+k;
+  let v=s2(r,o[2]+k*h);if(r>rd.R*h+1.5||i==0||j==0||k==0||i==nx-1||j==ny-1||k==nz-1)v=Math.max(v,h);v=v>B?B:v<-B?-B:v;
+  if(prot[id]){v=Math.max(v,S.phi[id]);w[id]=0;}else w[id]=1;phi[id]=v;}}}
+ return{phi,w,note:' Pieza redonda: se suavizaron bordes y uniones sobre el perfil y se mantuvo exacto el alojamiento central.'};}
 async function generate(){if(busy||!S.A)return;busy=true;$('go').disabled=true;$('dl').disabled=true;$('map').style.display='none';
  try{const g=S,{nx,ny,nz,N,h}=g;
   say('Protegiendo las fijaciones…');prog(.04);await tick();
   const seed=new Uint8Array(N);let ns=0;
-  for(const f of S.feats)if(f.on)for(const n of f.nodes){seed[n]=1;ns++;}
+  const ro0=+$('ro').value/h,seedB=new Uint8Array(N);let nb=0;
+  for(const f of S.feats)if(f.on){if(f.bore){const e=Math.ceil(ro0)+1;for(const n of f.nodes){const k=n%nz;if(k<f.k0+e||k>f.k1-e)continue;seedB[n]=1;nb++;}}else for(const n of f.nodes){seed[n]=1;ns++;}}
   if(S.extra.on){const e=extraMM(),r=e.r/h,ci=(e.c[0]-g.o[0])/h,cj=(e.c[1]-g.o[1])/h,ck=(e.c[2]-g.o[2])/h;
    for(let i=Math.max(0,Math.floor(ci-r));i<=Math.min(nx-1,Math.ceil(ci+r));i++)for(let j=Math.max(0,Math.floor(cj-r));j<=Math.min(ny-1,Math.ceil(cj+r));j++)for(let k=Math.max(0,Math.floor(ck-r));k<=Math.min(nz-1,Math.ceil(ck+r));k++)
     if(Math.hypot(i-ci,j-cj,k-ck)<=r){seed[(i*ny+j)*nz+k]=1;ns++;}}
@@ -743,11 +812,13 @@ async function generate(){if(busy||!S.A)return;busy=true;$('go').disabled=true;$
   for(const m of SY)mirrorNodes(g,m.a,m.s,(p,q)=>{const v=seed[p]|seed[q];seed[p]=v;seed[q]=v;});
   ns=0;for(let i=0;i<N;i++)ns+=seed[i];
   const dF=edt3(seed,nx,ny,nz),pr=+$('pp').value/h,prot=new Uint8Array(N);if(ns)for(let i=0;i<N;i++)prot[i]=dF[i]<=pr*pr?1:0;
+  if(nb){const dB=edt3(seedB,nx,ny,nz),pb=Math.max(1.5,.8/h);for(let i=0;i<N;i++)if(dB[i]<=pb*pb){prot[i]=1;dF[i]=Math.min(dF[i],dB[i]);}ns+=nb;}
+  const RND=isRound();
   const enforce=(M)=>{for(let i=0;i<N;i++)if(prot[i])M[i]=S.A[i];};
   let M=S.A.slice();const rf=+$('rf').value/h,ro=+$('ro').value/h;
-  if(rf>=.5){say('Agregando radios en las uniones…');prog(.12);await tick();M=closing(M,rf,g);enforce(M);}
+  if(!RND&&rf>=.5){say('Agregando radios en las uniones…');prog(.12);await tick();M=closing(M,rf,g);enforce(M);}
   let opNote='';
-  if(ro>=.5){say('Redondeando esquinas…');prog(.22);await tick();let v0=0;for(let i=0;i<N;i++)v0+=M[i];let r=ro,done=false;
+  if(!RND&&ro>=.5){say('Redondeando esquinas…');prog(.22);await tick();let v0=0;for(let i=0;i<N;i++)v0+=M[i];let r=ro,done=false;
    for(let t=0;t<4&&r>=.5;t++){const Mo=opening(M,r,g);enforce(Mo);let v1=0;for(let i=0;i<N;i++)v1+=Mo[i];if(1-v1/v0<.03){M=Mo;done=true;break;}r*=.5;}
    if(!done)opNote=' No se redondearon las esquinas porque la pieza tiene partes más finas que ese radio y se habrían perdido.';
    else if(r<ro)opNote=` Redondeo reducido a ${(r*h).toFixed(1)} mm para no perder partes finas.`;}
@@ -785,11 +856,12 @@ async function generate(){if(busy||!S.A)return;busy=true;$('go').disabled=true;$
    for(let i=0;i<N;i++){let wi=1-(Math.sqrt(dC[i])-1.5)/2;wi=wi<0?0:wi>1?1:wi;const wp=ns?Math.max(0,Math.min(1,(Math.sqrt(dF[i])-pn)/3)):1;wi*=wp;w[i]=wi;
     phi[i]=S.phi[i]+wi*(psi[i]-S.phi[i]);}}
   else phi.set(S.phi);
+  if(RND){const R=await revolve(g,prot,rf*h,ro*h,+$('cb').value);phi.set(R.phi);w.set(R.w);note+=R.note;}
   let organic=false;if(S.lighten){say('Creando la estructura orgánica…');prog(.8);await tick();const R=await organicCut({g,phi,w,M,prot,dF,SY,rhoAt,pl:plI,tickf:async(f)=>{prog(.8+.08*f);await tick();}});organic=R.ok;note+=R.note;}
   say('Generando la superficie…');prog(.88);await tick();
   const m=marchField(phi,nx,ny,nz,g.o,h);const V=m.pos.length/3,wv=new Float32Array(V);
   for(let v=0;v<V;v++){const i=Math.round((m.pos[3*v]-g.o[0])/h),j=Math.round((m.pos[3*v+1]-g.o[1])/h),k=Math.round((m.pos[3*v+2]-g.o[2])/h);wv[v]=(i>=0&&j>=0&&k>=0&&i<nx&&j<ny&&k<nz)?w[(i*ny+j)*nz+k]:0;}
-  if(nchg||organic)smoothMesh(m,wv,10);
+  if(nchg||organic||RND)smoothMesh(m,wv,RND?16:10);
   const nor=vertexNormals(m.pos,m.idx),col=colorFor(m.pos,prot,g,m);S.resProt=new Uint8Array(m.pos.length/3);for(let v=0;v<S.resProt.length;v++)S.resProt[v]=col[3*v]<.5?1:0;
   S.res=m;GL.items.res=makeItem(m.pos,nor,col,m.idx);const nv=meshVolume(m.pos,m.idx),ov=orig.vol;
   chips('cv',[['res','Resultado'],['orig','Original']],v=>showView(v),'res');showView('res');
